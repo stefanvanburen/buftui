@@ -26,8 +26,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/glamour/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/alecthomas/chroma/v2/formatters"
-	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/alecthomas/chroma/v3/formatters"
+	"github.com/alecthomas/chroma/v3/lexers"
 	"github.com/bufbuild/httplb"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/cli/browser"
@@ -1187,7 +1187,7 @@ func highlightFile(filename, fileContents string, isDark bool, width int) (strin
 	// TODO: This seemingly works on my terminal, but we may need
 	// to select a different one based on terminal type.
 	formatter := cmp.Or(formatters.Get(chromaFormatter), formatters.Fallback)
-	iterator, err := lexer.Tokenise(nil, fileContents)
+	iterator, err := lexer.Tokenise(fileContents)
 	if err != nil {
 		return "", fmt.Errorf("tokenizing file: %w", err)
 	}

@@ -7,7 +7,7 @@ import (
 	"charm.land/bubbles/v2/list"
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/compat"
-	chromastyles "github.com/alecthomas/chroma/v2/styles"
+	chromastyles "github.com/alecthomas/chroma/v3/styles"
 )
 
 // defaultIsDark is the background assumed until the terminal says otherwise,
