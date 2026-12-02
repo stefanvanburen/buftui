@@ -266,6 +266,7 @@ func newTestModel(c *client) model {
 		docsSearchInput:  newDocsSearchInput(),
 		docsMatchIdx:     -1,
 		remote:           "buf.build",
+		executable:       "buftui",
 		fileViewport:     viewport.New(),
 		docsViewport:     viewport.New(),
 
@@ -363,6 +364,8 @@ func TestViewDisplay(t *testing.T) {
 		name     string
 		setup    func(*model)
 		contains []string
+		// resume, if set, is the command the view reports for [tea.ProgramResume].
+		resume []string
 	}{
 		{
 			name:     "navigating state shows help",
@@ -388,6 +391,36 @@ func TestViewDisplay(t *testing.T) {
 			},
 			contains: []string{"Loading commits"},
 		},
+		{
+			name:   "browsing modules resumes on the remote",
+			setup:  func(m *model) { m.state = modelStateBrowsingModules; m.currentOwner = "bufbuild" },
+			resume: []string{"buftui", "-remote", "buf.build"},
+		},
+		{
+			name: "browsing commits resumes on the module",
+			setup: func(m *model) {
+				m.state = modelStateBrowsingCommits
+				m.currentOwner, m.currentModule = "bufbuild", "registry"
+			},
+			resume: []string{"buftui", "-remote", "buf.build", "-r", "bufbuild/registry"},
+		},
+		{
+			name: "navigating from a commit resumes on the commit",
+			setup: func(m *model) {
+				m.state, m.previousState = modelStateNavigating, modelStateBrowsingCommitContents
+				m.currentOwner, m.currentModule, m.currentCommitID = "bufbuild", "registry", "abc123"
+			},
+			resume: []string{"buftui", "-remote", "buf.build", "-r", "bufbuild/registry:abc123"},
+		},
+		{
+			name: "quitting reports no resume",
+			setup: func(m *model) {
+				m.state = modelStateBrowsingCommits
+				m.currentOwner, m.currentModule = "bufbuild", "registry"
+				m.quitting = true
+			},
+			resume: []string{},
+		},
 	}
 
 	for _, tt := range tests {
@@ -401,6 +434,14 @@ func TestViewDisplay(t *testing.T) {
 			viewContent := view.Content
 			for _, text := range tt.contains {
 				ok.True(t, strings.Contains(viewContent, text), ok.Sprintf("view should contain %q", text))
+			}
+			if tt.resume != nil {
+				var got []string
+				if view.ProgramResume != nil {
+					got = view.ProgramResume.Args
+				}
+				ok.Equal(t, len(got), len(tt.resume))
+				ok.Equal(t, strings.Join(got, " "), strings.Join(tt.resume, " "))
 			}
 		})
 	}

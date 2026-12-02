@@ -111,6 +111,11 @@ func run(_ context.Context, args []string) error {
 		}
 	}
 
+	executable, err := os.Executable()
+	if err != nil {
+		executable = "buftui"
+	}
+
 	httpClient := httplb.NewClient()
 	defer httpClient.Close()
 
@@ -164,6 +169,7 @@ func run(_ context.Context, args []string) error {
 		docsSearchInput:  newDocsSearchInput(),
 		docsMatchIdx:     -1,
 		remote:           remote,
+		executable:       executable,
 		fileViewport:     viewport.New(),
 
 		moduleList:      moduleList,
@@ -208,6 +214,10 @@ type model struct {
 	client         *client
 	keys           keyMap
 	remote         string
+	// executable is the command that starts buftui, for [tea.ProgramResume].
+	executable string
+	// quitting is set when the user quits, so the terminal does not resume buftui.
+	quitting bool
 
 	// State - where are we?
 	state         modelState
@@ -590,6 +600,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.KeyPressMsg:
 		if key.Matches(msg, m.keys.Quit) {
+			m.quitting = true
 			return m, tea.Quit
 		}
 		// While the docs search input is active, it owns all keys except
@@ -674,6 +685,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.moduleList.ResetFilter()
 					return m, nil
 				}
+				m.quitting = true
 				return m, tea.Quit
 			case modelStateBrowsingCommits:
 				m.state = modelStateLoadingModules
@@ -1134,6 +1146,9 @@ func (m model) View() tea.View {
 	}
 	v := tea.NewView(view)
 	v.AltScreen = true
+	if !m.quitting {
+		v.ProgramResume = &tea.ProgramResume{Args: m.resumeArgs()}
+	}
 	return v
 }
 
@@ -1545,4 +1560,24 @@ func docsSearchMatches(content, query string) [][]int {
 // content, by counting newlines up to that point.
 func docsMatchLine(content string, byteOffset int) int {
 	return strings.Count(ansi.Strip(content)[:byteOffset], "\n")
+}
+
+// resumeArgs returns the command that reopens the module or commit m shows.
+func (m model) resumeArgs() []string {
+	args := []string{m.executable, "-remote", m.remote}
+	state := m.state
+	if state == modelStateNavigating {
+		state = m.previousState
+	}
+	if m.currentOwner == "" || m.currentModule == "" {
+		return args
+	}
+	moduleRef := m.currentOwner + "/" + m.currentModule
+	switch state {
+	case modelStateBrowsingCommits:
+		return append(args, "-r", moduleRef)
+	case modelStateBrowsingCommitContents, modelStateBrowsingCommitFileContents, modelStateLoadingCommitFileContents:
+		return append(args, "-r", moduleRef+":"+m.currentCommitID)
+	}
+	return args
 }
